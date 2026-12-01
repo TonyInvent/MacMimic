@@ -32,6 +32,8 @@ The 32.8-second, 100 BPM fixed-motion policy alternates diagonal pointing and ho
 
 On Jetson Orin Nano with OpenIMU over CAN FD, OpenSprite completed all 1,640 dance frames at 50 Hz and returned to stable standing with a 10-frame (0.2-second) handoff. Peak body tilt in the first two seconds after the switch was 4.66°. All 31 drives confirmed disabled at exit. [Powered trial record](sim2real/evidence/disco-point-return10-powered-253.json) · [Replay, qualification and operator commands](sim2real/README.md#disco-point-on-jetson-253)
 
+On the SpacemiT K3 COM260 with OpenIMU on native CAN FD port `can4`, OpenSprite also completed all 1,640 frames and returned to standing. The actor and CAN controller recorded zero deadline misses, and all 31 drives confirmed disable. The operator reported that the dance looked the same as on Jetson Orin Nano. [K3 Disco Point trial](sim2real/K3.md#disco-point-powered-trial)
+
 ## Earlier Sprite SM-Walk R1 policy
 
 [Watch the earlier 35-second R1 replay (update 1,800)](docs/opensprite-r1/xbox_sequence.mp4).

@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 
 import numpy as np
@@ -39,6 +41,33 @@ def binding(package, motion="standing_groove"):
     return hashes
 
 
+DUPLICATE_SCHEMA = re.compile(
+    r"Schema error: Trying to register schema with name [\w.]+ "
+    r"\(domain: [\w.]* version: \d+\) from file (?P<location>\./onnx/defs/[\w./-]+ line \d+), "
+    r"but it is already registered from file (?P=location)"
+)
+
+
+def run_replay(command, env):
+    duplicates = 0
+    skip_blank = False
+    with subprocess.Popen(command, env=env, stderr=subprocess.PIPE, text=True,
+                          errors="backslashreplace") as child:
+        for line in child.stderr:
+            if DUPLICATE_SCHEMA.fullmatch(line.rstrip("\n")):
+                duplicates += 1
+                skip_blank = True
+                continue
+            if not (skip_blank and line == "\n"):
+                sys.stderr.write(line)
+            skip_blank = False
+    if child.returncode:
+        if duplicates:
+            print(f"ONNX reported {duplicates} duplicate schema registrations.", file=sys.stderr)
+        raise subprocess.CalledProcessError(child.returncode, command)
+    return duplicates
+
+
 def check(package, actor, report, motion="standing_groove"):
     hashes = binding(package, motion)
     frames = MOTIONS[motion][0]
@@ -53,8 +82,9 @@ def check(package, actor, report, motion="standing_groove"):
     with tempfile.TemporaryDirectory() as scratch:
         inputs, outputs = Path(scratch)/"packed.f32", Path(scratch)/"actions.f32"
         obs.astype("<f4").tofile(inputs)
-        subprocess.run([actor, replay_flag, package/f"{motion}_100k.onnx",
-                        inputs, outputs], env=env, check=True)
+        print(f"Replaying {motion} offline: {frames} frames with each of two history inputs.", flush=True)
+        model = package / f"{motion}_100k.onnx"
+        duplicates = run_replay([actor, replay_flag, model, inputs, outputs], env)
         actual = np.fromfile(outputs, dtype="<f4").reshape(frames, 31)
         contract = json.loads((package/f"{motion}_contract.json").read_text())
         defaults = np.asarray(contract["default_joint_pos"], dtype="<f8")
@@ -67,9 +97,11 @@ def check(package, actor, report, motion="standing_groove"):
             defaults.tofile(stream)
             np.asarray(contract["action_scale"], dtype="<f8").tofile(stream)
             states.tofile(stream)
-        subprocess.run([actor, replay_flag + "-feedback", package/f"{motion}_100k.onnx",
-                        inputs, outputs], env=env, check=True)
+        duplicates += run_replay([actor, replay_flag + "-feedback", model, inputs, outputs], env)
         live = np.fromfile(outputs, dtype="<f4").reshape(frames, 31)
+    if duplicates:
+        print(f"ONNX reported {duplicates} duplicate schema registrations at matching source locations.",
+              file=sys.stderr, flush=True)
     if not all(np.isfinite(x).all() for x in (actual, live, expected)):
         raise ValueError("Nonfinite replay actions")
     np.testing.assert_allclose(actual, expected, rtol=2e-4, atol=2e-4)
