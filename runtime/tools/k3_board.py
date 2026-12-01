@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -47,9 +48,10 @@ def main():
         state = inspect()
         if args.up:
             if "UP" not in state[0]["flags"]:
-                subprocess.run(["ip", "link", "set", "dev", name, "type", "can", "bitrate", "1000000",
+                set_link = ([] if os.geteuid() == 0 else ["sudo"]) + ["ip", "link", "set", "dev", name]
+                subprocess.run([*set_link, "type", "can", "bitrate", "1000000",
                                 "dbitrate", "5000000", "fd", "on"], check=True)
-                subprocess.run(["ip", "link", "set", "dev", name, "up"], check=True)
+                subprocess.run([*set_link, "up"], check=True)
                 state = inspect()
             report = audit_socketcan_active_fd_snapshot(state, name)
             if not report.passed:

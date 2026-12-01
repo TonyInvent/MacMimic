@@ -6,7 +6,7 @@ w="$repo/sim2real/build/k3"
 export PYTHONPATH="$repo/runtime/src" OPENBLAS_NUM_THREADS=1 SPRITE_INFERENCE_THREADS=2 SPRITE_NO_ORT_SPINNING=1
 unset SPRITE_INFERENCE_DIAGNOSTICS
 case ${1:-} in
-  xbox) args=(--gamepad-control-device /dev/input/js0); token=XBOX300 ;;
+  xbox) args=(); token=XBOX300 ;;
   standing-groove) args=(--standing-groove "$repo/policies/opensprite-standing-groove"); token=GROOVE12 ;;
   disco-point) args=(--disco-point "$repo/policies/opensprite-disco-point"); token=DISCO1640 ;;
   *) echo "Usage: $0 {xbox|standing-groove|disco-point} [--replay|--qualify|--powered]" >&2; exit 2 ;;
@@ -23,13 +23,21 @@ case ${2:---replay} in
   --qualify|--powered) ;;
   *) exit 2 ;;
 esac
-python3 runtime/tools/k3_board.py
-[[ -r /dev/input/js0 ]] || { echo "Connect the Xbox operator stop controller." >&2; exit 1; }
+shopt -s nullglob
+pads=(/dev/input/opensprite-xbox-*)
+if [[ -n ${SPRITE_XBOX_DEVICE:-} ]]; then pads=("$SPRITE_XBOX_DEVICE"); fi
+[[ ${#pads[@]} == 1 && -c ${pads[0]:-} && -r ${pads[0]:-} ]] || { echo "Connect one readable Xbox controller or set SPRITE_XBOX_DEVICE to its persistent input path." >&2; exit 1; }
+if [[ $1 == xbox ]]; then
+  args+=(--gamepad-control-device "${pads[0]}")
+else
+  args+=(--operator-gamepad-device "${pads[0]}")
+fi
 if [[ $(ulimit -r) != 50 ]]; then sudo prlimit --pid "$$" --rtprio=50:50; fi
 cache="$w/qualification/$1"
 mkdir -p "$cache"
 exec 9>"$cache/operator.lock"
 flock -n 9
+python3 runtime/tools/k3_board.py --up
 out=$(mktemp -d "$w/$1-XXXXXX")
 echo "Evidence: $out"
 phase() {

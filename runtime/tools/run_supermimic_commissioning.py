@@ -296,6 +296,26 @@ def verify_standing_evidence(directory, fingerprints, training_full_body, body_c
     return "recorded_full_body_stable_checkpoint"
 
 
+def use_reviewed_k3_kinematics(generated, reviewed):
+    if file_sha256(reviewed) != MATCHED_MAPPING_SHA["kinematics.tsv"]:
+        raise ValueError("reviewed reference kinematics identity changed")
+    with generated.open() as current, reviewed.open() as reference:
+        for actual, expected in zip(csv.reader(current, delimiter="\t"),
+                                    csv.reader(reference, delimiter="\t"), strict=True):
+            if actual == expected:
+                continue
+            if expected[0] != "joint" or actual[:3] != expected[:3]:
+                raise ValueError("forward mapping, effort limit or joint identity changed")
+            # LAPACK can return signed zeros or round an inverse coefficient
+            # to an adjacent float. Preserve structural zeros exactly.
+            for value, ref in zip(actual[3:], expected[3:], strict=True):
+                a, b = float(value), float(ref)
+                if a == b or (b != 0 and math.isfinite(a) and math.nextafter(b, a) == a):
+                    continue
+                raise ValueError(f"inverse mapping changed for {expected[1]}: {value} vs {ref}")
+    generated.write_bytes(reviewed.read_bytes())
+
+
 def prepare(args, out, contract):
     tools = args.runtime_root / "tools"
     def export(script, *options):
@@ -307,6 +327,8 @@ def prepare(args, out, contract):
     export("export_native_motor_config.py", "--hardware", args.hardware, "--output", motors)
     export("export_native_kinematics_config.py", "--hardware", args.hardware, "--contract",
            contract.path, "--output", kinematics)
+    if args.k3 and args.tracked_startup:
+        use_reviewed_k3_kinematics(kinematics, args.tracked_startup / "kinematics.tsv")
     export("export_native_joint_safety_config.py", "--contract", contract.path,
            "--joint-limit-candidates", args.joint_limits, "--gain-scale", GAIN, "--output", joint_limits)
     with motors.open() as stream:
@@ -545,7 +567,7 @@ def run(args, out, mode):
         if args.gamepad_control_device:
             gamepad_preview = ["--gamepad-control-device", args.gamepad_control_device]
         if args.motion_package:
-            gamepad_preview = ["--gamepad-control-device", "/dev/input/js0", motion_flag,
+            gamepad_preview = ["--gamepad-control-device", args.operator_gamepad_device, motion_flag,
                                args.motion_package/f"{motion}_100k.onnx"]
         coherent = ["--coherent-action-send"] if args.coherent_action_send else []
         if args.gamepad_control_device:
@@ -901,6 +923,8 @@ def main():
                         help="Require the CPU 4/5 1344 MHz lifetime lease; restore on actor shutdown")
     parser.add_argument("--gamepad-preview-device", type=Path,
                         help="Input-only command integration; powered mode is forbidden")
+    parser.add_argument("--operator-gamepad-device", type=Path, default=Path("/dev/input/js0"),
+                        help="Operator stop controller for a dance mode")
     parser.add_argument("--gamepad-control-device", type=Path,
                         help="Bounded Xbox trial after the unchanged standing checkpoint")
     dance = parser.add_mutually_exclusive_group()

@@ -1,6 +1,7 @@
 #pragma once
 #include "inference_cpu_layout.hpp"
 #include "policy_gamepad.hpp"
+#include "xbox_evdev.hpp"
 #include <linux/joystick.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -50,16 +51,23 @@ class LinuxGamepad {
       const int fd=open(path.c_str(),O_RDONLY|O_NONBLOCK|O_CLOEXEC);
       if(fd<0){disconnected();std::this_thread::sleep_for(std::chrono::milliseconds(100));continue;}
       unsigned char axes=0;
-      bool good=ioctl(fd,JSIOCGAXES,&axes)==0 && axes>=6;
-      if(kernel_bumpers) {
+      int version=0;
+      const bool evdev=ioctl(fd,EVIOCGVERSION,&version)==0;
+      XboxEvdev xbox;
+      permission.disconnect();
+      bool good=evdev || (ioctl(fd,JSIOCGAXES,&axes)==0 && axes>=6);
+      if(evdev) {
+        try { xbox.initialize(fd,permission,combo); }
+        catch(...) { ::close(fd); GamepadSnapshot fault;fault.button_map_fault=true;publish(fault);return; }
+      } else if(kernel_bumpers) {
         try { buttons=xbox_bumpers(fd); }
         catch(...) { ::close(fd); GamepadSnapshot fault;fault.button_map_fault=true;publish(fault);return; }
       }
-      permission.disconnect();
       while(good && !stop_) {
         pollfd p{fd,POLLIN,0};const int rc=poll(&p,1,10);
         if(rc<0 || p.revents&(POLLERR|POLLHUP|POLLNVAL)){good=false;break;}
-        for(int n=0;n<256 && rc>0;++n) {
+        if(evdev && rc>0)good=xbox.drain(fd,permission,combo);
+        for(int n=0;!evdev && n<256 && rc>0;++n) {
           js_event event{};const auto size=read(fd,&event,sizeof(event));
           if(size<0 && (errno==EAGAIN||errno==EWOULDBLOCK))break;
           if(size!=sizeof(event)){good=false;break;}
@@ -67,8 +75,7 @@ class LinuxGamepad {
           if((event.type&JS_EVENT_BUTTON) && (event.number==buttons.left || event.number==buttons.right))
             combo.event(event.number==buttons.left,event.value!=0,event.type&JS_EVENT_INIT);
         }
-        int version=0;
-        if(!good || ioctl(fd,JSIOCGVERSION,&version)<0){good=false;break;}
+        if(!good || ioctl(fd,evdev?EVIOCGVERSION:JSIOCGVERSION,&version)<0){good=false;break;}
         auto snapshot=permission.snapshot(gamepad_now());
         snapshot.disable_requested=combo.sample(snapshot.stamp);
         publish(snapshot);
@@ -81,7 +88,13 @@ public:
     if(kernel_bumpers) {
       int fd=open(path.c_str(),O_RDONLY|O_NONBLOCK|O_CLOEXEC);
       if(fd<0) throw std::runtime_error("Cannot open Xbox controller for LB/RB verification");
-      try { xbox_bumpers(fd); } catch(...) { ::close(fd);throw; }
+      try {
+        int version=0;
+        if(ioctl(fd,EVIOCGVERSION,&version)==0) {
+          GamepadPermission initial(lateral_enabled); GamepadDisableCombo combo;
+          XboxEvdev().initialize(fd,initial,combo);
+        } else xbox_bumpers(fd);
+      } catch(...) { ::close(fd);throw; }
       ::close(fd);
     }
     worker_=std::thread([this,path,lateral_enabled,kernel_bumpers]{

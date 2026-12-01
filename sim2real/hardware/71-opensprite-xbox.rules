@@ -1,0 +1,1 @@
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_JOYSTICK}=="1", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="045e", ATTRS{id/product}=="0b13", SYMLINK+="input/opensprite-xbox-$attr{uniq}", GROUP="plugdev", MODE="0640"
