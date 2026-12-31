@@ -142,6 +142,7 @@ int main(int argc,char** argv) {
     bool xbox_full_leg_waist_gains=false;
     bool training_full_body=false;
     bool direct_policy_start=false;
+    bool geometry_ankles=false;
     double walk_speed=0.;
     std::string gamepad_preview_device;
     std::string gamepad_control_device;
@@ -162,6 +163,7 @@ int main(int argc,char** argv) {
       else if(option=="--xbox-full-leg-waist-gains")xbox_full_leg_waist_gains=true;
       else if(option=="--training-full-body")training_full_body=true;
       else if(option=="--direct-policy-start")direct_policy_start=true;
+      else if(option=="--geometry-ankles")geometry_ankles=true;
       else if(option=="--gamepad-preview-device" && i+1<argc)gamepad_preview_device=argv[++i];
       else if(option=="--gamepad-control-device" && i+1<argc)gamepad_control_device=argv[++i];
       else if((option=="--standing-groove" || option=="--disco-point") && i+1<argc) {
@@ -211,6 +213,8 @@ int main(int argc,char** argv) {
 #endif
 #ifdef SPRITE_SUPERMIMIC_PROTECTED_IPC
     if(target_config.empty() || imu_kind!="icm")throw std::runtime_error("protected IPC requires ICM and target configuration");
+    if(geometry_ankles && (!macmimic_100k || !direct_policy_start || gamepad_control_device.empty() || !groove_model.empty()))
+      throw std::runtime_error("Geometry ankles require the protected Xbox walking profile");
     if(xbox_full_leg_waist_gains && !tracked_startup)
       throw std::runtime_error("full Xbox leg and waist gains require tracked startup");
     if(training_full_body && (!tracked_startup || xbox_full_leg_waist_gains))
@@ -405,6 +409,10 @@ int main(int argc,char** argv) {
     sprite_policy::TargetProjector limits(lower,upper,ones,ones,1.,(xbox_full_leg_waist_gains || training_full_body)?5.:3.);
     sprite_policy::StartupRamp startup(50,1.,4.);
     double peak_target_kp=0.;
+    if(geometry_ankles) {
+      motor_hash=ankle::state_hash(motor_hash,joint_hash);
+      feedback.geometry_ankles=true;
+    }
     sprite_policy::PolicyStateChannel channel(state_socket,motor_hash,joint_hash,20000000,1000);
 #else
     sprite_policy::PolicyStateChannel channel(state_socket,motor_hash,0,30000000,1000);

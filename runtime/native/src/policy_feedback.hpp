@@ -1,4 +1,5 @@
 #pragma once
+#include "ankle_linkage.hpp"
 #include <array>
 #include <cmath>
 #include <stdexcept>
@@ -8,6 +9,7 @@ namespace sprite_policy {
 struct FeedbackMap {
   std::array<double,31> motor_zero{};
   std::array<double,961> motor_to_joint{};
+  bool geometry_ankles=false;
   std::array<double,68> convert(const std::array<double,69>& input) const {
     for(double v:input) if(!std::isfinite(v)) throw std::runtime_error("nonfinite feedback");
     std::array<double,68> result{};
@@ -15,6 +17,10 @@ struct FeedbackMap {
       const auto coefficient=motor_to_joint[j*31+m];
       result[j]+=coefficient*(input[m]-motor_zero[m]);
       result[31+j]+=coefficient*input[31+m];
+    }
+    if (geometry_ankles) {
+      ankle::feedback([&](int m){return input[m];}, [&](int m){return input[31+m];},
+                      result.data(), result.data()+31);
     }
     // P0 output axes: X down, Y right, Z rear. Policy: X front,Y left,Z up.
     result[62]=-input[64];result[63]=-input[63];result[64]=-input[62];

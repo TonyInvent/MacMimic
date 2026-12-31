@@ -398,6 +398,7 @@ def run(args, out, mode):
     imu_command, fingerprints["imu_source"] = imu_capture(args, imu_seconds, out/"imu.csv")
     if args.clearance_v1:
         fingerprints["contract.json"] = contract_sha
+        fingerprints["ankle_mapping"] = "opensprite-cad-geometry-v1"
     if args.motion_package:
         from verify_standing_groove import binding, check
         fingerprints.update(binding(args.motion_package, motion))
@@ -531,6 +532,9 @@ def run(args, out, mode):
         xbox_full = ["--xbox-full-leg-waist-gains"] if args.xbox_leg_waist_gains else []
         full_body = ["--training-full-body"] if args.training_full_body else []
         direct = ["--direct-policy-start"] if args.direct_policy_start else []
+        if args.clearance_v1:
+            # Both native processes must agree on the state packet convention.
+            direct.append("--geometry-ankles")
         gamepad_preview = ["--gamepad-preview-device", args.gamepad_preview_device] if args.gamepad_preview_device else []
         if args.gamepad_control_device:
             gamepad_preview = ["--gamepad-control-device", args.gamepad_control_device]
@@ -625,6 +629,8 @@ def run(args, out, mode):
             time.sleep(.05)
         can_code = can.returncode
         report = json.loads((out/"can.json").read_text())
+        if report.get("geometry_ankles", False) != args.clearance_v1:
+            raise RuntimeError("CAN ankle mapping differs from the selected Xbox profile")
         print(f"CAN_EXIT code={can_code} disabled={sum(m['final_disabled'] for m in report['motors'].values())}", flush=True)
         if report["can_cpu"] != CAN_CPU or report["can_realtime_priority"] != CAN_REALTIME_PRIORITY:
             raise RuntimeError("CAN scheduling profile differs from admission")

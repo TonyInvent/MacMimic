@@ -1,12 +1,14 @@
 # MacMimic for OpenSprite v5
 
-## Xbox toe clearance V1 · lab candidate
+## Xbox Toe Clearance V1 · default walking profile on Jetson Orin Nano
 
-[Watch the 28-second side-by-side MuJoCo comparison](policies/opensprite-velocity-clearance-v1/clearance_comparison.mp4) · [Jetson 253 test instructions](policies/opensprite-velocity-clearance-v1/README.md#jetson-253-lab-test) · [Download V1](https://github.com/TonyInvent/MacMimic/releases/download/opensprite-velocity-clearance-v1/opensprite-velocity-clearance-v1.zip)
+[Watch the 28-second side-by-side MuJoCo comparison](policies/opensprite-velocity-clearance-v1/clearance_comparison.mp4) · [Jetson Orin Nano test instructions](policies/opensprite-velocity-clearance-v1/README.md#jetson-orin-nano) · [Download the V1 model package](https://github.com/TonyInvent/MacMimic/releases/download/opensprite-velocity-clearance-v1/opensprite-velocity-clearance-v1.zip)
 
-At a 0.40 m/s forward command, simulated loaded front-edge travel fell from 111.4 to 1.1 mm per meter and the 90th percentile of peak landing force fell from 223 to 189 N. The candidate uses the original 100k weights with a bounded knee and ankle correction. Physical clearance and landing sound still need testing on OpenSprite v5.
+The Jetson Xbox launcher now pairs **Toe Clearance V1** with a geometry-based model of the parallel ankles. During a full-gain OpenSprite v5 trial with OpenIMU, the operator reported normal walking and no visible sliding of the front edge of either foot. The controller missed no deadlines. The operator ended the run early with LB+RB and all 31 drives confirmed disable. [Hardware trial record](sim2real/evidence/xbox-clearance-v1-powered.md)
 
-## OpenSprite Xbox velocity policy · 100,000 updates
+V1 uses the original 100k weights with a bounded knee and ankle correction. At a 0.40 m/s forward command, simulated loaded front-edge travel fell from 111.4 to 1.1 mm per meter and the 90th percentile of peak landing force fell from 223 to 189 N. Physical scuff distance and landing sound were not measured.
+
+## Original Xbox velocity policy · 100,000 updates
 
 [![OpenSprite v5 following Xbox commands in MuJoCo with the final 100,000-update policy](docs/assets/opensprite-velocity-100k.webp)](policies/opensprite-velocity-100k/xbox_sequence.mp4)
 
@@ -18,7 +20,7 @@ The final Appendix G velocity policy trained on a 48 GB M4 Pro for 38 h 32 min. 
 
 OpenIMU streams raw accelerometer and gyroscope data over CAN FD at **800 Hz**. In the Jetson direct-read test, consecutive sensor timestamps were **1.25 ms** apart. After calibration, the runtime integrates each accepted frame using its sensor timestamp and publishes the updated attitude to shared memory. The **50 Hz** walking policy reads the latest estimate every 20 ms, after roughly 16 IMU updates. Across 803 read-only policy steps, the estimated age of the OpenIMU sample at inference was 0.64 ms at the median and 1.33 ms at p99. [Jetson timing measurements](sim2real/evidence/imu-direct-read-253-audit.json)
 
-During Xbox control, hold **LB + RB for three continuous seconds** to end the run and disable all 31 drives. Both IMU backends support the gesture. In a powered OpenIMU trial on Jetson 253, the controller received the operator request and confirmed all 31 drives disabled from individual feedback. [Powered stop record](sim2real/evidence/xbox-bumper-disable.json)
+During Xbox control, hold **LB + RB for three continuous seconds** to end the run and disable all 31 drives. Both IMU backends support the gesture. In a powered OpenIMU trial on Jetson Orin Nano, the controller received the operator request and confirmed all 31 drives disabled from individual feedback. [Powered stop record](sim2real/evidence/xbox-bumper-disable.json)
 
 [Download the ONNX + contract package](https://github.com/TonyInvent/MacMimic/releases/download/opensprite-velocity-s49-it100000/opensprite-velocity-100k.zip) · [Sim-to-real interface and replay instructions](policies/opensprite-velocity-100k/README.md)
 
@@ -26,7 +28,7 @@ Motion sources are [Ubisoft La Forge LAFAN1](https://github.com/ubisoft/ubisoft-
 
 ## OpenSprite standing groove · powered hardware test
 
-On Jetson 253 with OpenIMU over CAN FD, OpenSprite completed all 600 frames of the 12-second standing choreography at 50 Hz using `standing_groove_100k.onnx`. The 36.5-second powered run included the standing checkpoint, dance and return to standing. The actor and CAN controller recorded zero deadline misses, and all 31 drives reported disabled at exit. [Powered trial record](sim2real/evidence/standing-groove-powered-253.json) · [Jetson launcher and replay instructions](sim2real/README.md#standing-groove-on-jetson-253)
+On Jetson Orin Nano with OpenIMU over CAN FD, OpenSprite completed all 600 frames of the 12-second standing choreography at 50 Hz using `standing_groove_100k.onnx`. The 36.5-second powered run included the standing checkpoint, dance and return to standing. The actor and CAN controller recorded zero deadline misses, and all 31 drives reported disabled at exit. [Powered trial record](sim2real/evidence/standing-groove-powered-253.json) · [Jetson launcher and replay instructions](sim2real/README.md#standing-groove-on-jetson-orin-nano)
 
 The lab package includes the motion contract, training control profile, reference, preview, drum track and 600-frame replay fixture. [Lab instructions](policies/opensprite-standing-groove/README.md) · [Download the lab package](https://github.com/TonyInvent/MacMimic/releases/download/opensprite-standing-groove-s49-v1/opensprite-standing-groove-s49-v1.zip)
 
@@ -34,7 +36,7 @@ The lab package includes the motion contract, training control profile, referenc
 
 The 32.8-second, 100 BPM fixed-motion policy alternates diagonal pointing and horizontal arm extensions. The separate lab package includes its ONNX, 1,640-frame replay and beat. [Preview](policies/opensprite-disco-point/disco_point_preview.mp4) · [Lab instructions](policies/opensprite-disco-point/README.md) · [Download ZIP](https://github.com/TonyInvent/MacMimic/releases/download/opensprite-disco-point-s49-v1/opensprite-disco-point-s49-v1.zip)
 
-On Jetson 253 with OpenIMU over CAN FD, OpenSprite completed all 1,640 dance frames at 50 Hz and returned to stable standing with a 10-frame (0.2-second) handoff. Peak body tilt in the first two seconds after the switch was 4.66°. All 31 drives confirmed disabled at exit. [Powered trial record](sim2real/evidence/disco-point-return10-powered-253.json) · [Replay, qualification and operator commands](sim2real/README.md#disco-point-on-jetson-253)
+On Jetson Orin Nano with OpenIMU over CAN FD, OpenSprite completed all 1,640 dance frames at 50 Hz and returned to stable standing with a 10-frame (0.2-second) handoff. Peak body tilt in the first two seconds after the switch was 4.66°. All 31 drives confirmed disabled at exit. [Powered trial record](sim2real/evidence/disco-point-return10-powered-253.json) · [Replay, qualification and operator commands](sim2real/README.md#disco-point-on-jetson-orin-nano)
 
 ## Earlier Sprite SM-Walk R1 policy
 

@@ -1,6 +1,6 @@
 # MacMimic OpenSprite runtime
 
-This directory contains the MacMimic 100k runtime deployed on Jetson 253. See the [sim-to-real guide](../sim2real/README.md) for the current build, controls, qualifications and test evidence.
+The Jetson Orin Nano Xbox launcher defaults to Toe Clearance V1 with [nonlinear parallel ankles](native/src/ankle_linkage.hpp). Use `--baseline-100k` for the original policy and linear ankle mapping. See the [sim-to-real guide](../sim2real/README.md) for the current build, controls, qualifications and test evidence.
 
 ## Upstream snapshot history
 

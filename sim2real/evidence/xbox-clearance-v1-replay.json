@@ -1,0 +1,82 @@
+{
+  "frames": 1700,
+  "policy_sha256": "6ac73696520499aaaa27c309086c6bf57f687e32a0adf3527e0fdcbc033dcec4",
+  "fixture_sha256": "9f86ba73411bf1ca84b1a27be2651467d3f136f370da93aaaea620630faa417e",
+  "native": {
+    "profile": "supermimic_v5_10f",
+    "mode": "recorded_states_native_python_recurrence_no_hardware",
+    "frames": 1700,
+    "input_dim": 993,
+    "action_dim": 31,
+    "history_frames": 10,
+    "handoff_steps": 100,
+    "native_vs_python_max_abs_error": {
+      "obs": 0.0,
+      "raw": 0.0,
+      "action": 0.0,
+      "target": 0.0
+    },
+    "native_vs_recorded_simulation_max_abs_error": null,
+    "recorded_comparison_note": "Handoff changes recurrence; original simulator comparison is only applicable with handoff disabled.",
+    "tolerance": 0.0001,
+    "passed": true,
+    "model_sha256": "6ac73696520499aaaa27c309086c6bf57f687e32a0adf3527e0fdcbc033dcec4",
+    "contract_sha256": "1452bd47402b79334a89e25da6ed360a62ad886a8c9e336f58c21cfe9c52eb37",
+    "binary_sha256": "a8f23f1f6574a5f51cc6349db4e70a35dd814f8fb58cb8c4085154de5490dfb1",
+    "fixture_sha256": "04da3b24aaa2dc2c05272236d5046fecbd2b9c7b7cb0f245c53bbd107b8be9a5",
+    "timing": {
+      "profile": "supermimic_v5_10f",
+      "mode": "offline_replay_no_hardware",
+      "frames": 1700,
+      "policy_hz": 50,
+      "threads": 2,
+      "warmup_frames": 100,
+      "session_load_ms": 161.36844,
+      "loop_wall_ms": 2538.406829,
+      "ort_version": "1.23.2",
+      "inference_ms": {
+        "mean": 1.48920421118,
+        "p50": 1.360286,
+        "p95": 2.225522,
+        "p99": 2.252596,
+        "max": 2.271475
+      },
+      "service_ms": {
+        "mean": 1.49306121706,
+        "p50": 1.364864,
+        "p95": 2.229746,
+        "p99": 2.257012,
+        "max": 2.276147
+      },
+      "wake_lateness_ms": {
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0
+      },
+      "finish_lateness_ms": {
+        "mean": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0
+      },
+      "deadline_misses": 0,
+      "hardware_tx": 0,
+      "live_devices_opened": 0
+    },
+    "hardware_tx": 0,
+    "live_devices_opened": 0,
+    "hardware_qualified": false,
+    "scope": "Offline inference on fixed recorded physical states, not closed-loop dynamics or hardware admission."
+  },
+  "ankles": {
+    "frames": 1700,
+    "max_position_error_rad": 3.93185e-13,
+    "max_velocity_error_rad_s": 4.63185e-13,
+    "peak_preview_nm": 5.47982
+  },
+  "passed": true,
+  "max_abs_raw_error": 5.4836273193359375e-06
+}

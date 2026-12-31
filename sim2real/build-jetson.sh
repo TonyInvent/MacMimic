@@ -25,7 +25,7 @@ cmake --build "$work/icm" -j3
   "$work/replay.bin" --threads 2 --warmup 100 --macmimic-100k
 (cd "$work" && echo '8e72574bc19499930e7f502188b96f9e2592cf8441bf3487b8d4f661b3476627  replay.bin' | sha256sum -c -)
 (cd "$work" && sha256sum build/sprite_can_shadow build/sprite_supermimic_protected_ipc \
-  build/sprite_supermimic_replay "$runtime/tools/verify_xbox_clearance.py" \
+  build/sprite_supermimic_replay build/test_ankle_linkage "$runtime/tools/verify_xbox_clearance.py" \
   "$runtime/src/open_sprite_runtime/supermimic_run002.py" "$runtime/src/open_sprite_runtime/supermimic_replay.py" \
   icm/sprite_icm45686 "$runtime/tools/run_supermimic_commissioning.py" "$runtime/tools/action_tx_audit.py" \
   "$runtime/tools/openimu_interface.py" \

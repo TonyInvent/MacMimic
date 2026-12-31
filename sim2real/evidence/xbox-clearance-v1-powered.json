@@ -1,0 +1,110 @@
+{
+  "profile": "Xbox Toe Clearance V1",
+  "platform": "Jetson Orin Nano",
+  "imu_backend": "canfd",
+  "fingerprints": {
+    "policy.onnx": "6ac73696520499aaaa27c309086c6bf57f687e32a0adf3527e0fdcbc033dcec4",
+    "contract.json": "1452bd47402b79334a89e25da6ed360a62ad886a8c9e336f58c21cfe9c52eb37",
+    "ankle_mapping": "opensprite-cad-geometry-v1",
+    "sprite_can_shadow": "c06994025f7a6e80589fa198724c413cf3363a28df279ab95b4f39bbc7fc83d5",
+    "sprite_supermimic_protected_ipc": "38122d57d385a823e828d64965bf5a0b05a72cfe03a2c3447c517db686258887",
+    "run_supermimic_commissioning.py": "e02f1d0d4cf4830184695a7cf5890a39de6ad983c26feab121314d8d02e983f3"
+  },
+  "qualification": {
+    "trial-VzygBf/disabled": {
+      "mode": "disabled",
+      "passed": true,
+      "motor_enable_attempts": 0,
+      "final_disabled_count": 31,
+      "deadline_stage": ""
+    },
+    "trial-VzygBf/fault": {
+      "mode": "deadline_fault",
+      "passed": true,
+      "motor_enable_attempts": 0,
+      "final_disabled_count": 31,
+      "deadline_stage": "target_ipc_pending"
+    }
+  },
+  "powered_trial": "trial-enPcwp/powered",
+  "commissioning": {
+    "mode": "powered",
+    "passed": false,
+    "failure": "CAN 2: ['Xbox operator disable request']; actor 1: Xbox operator disable request",
+    "duration_s": 326,
+    "training_full_body": true,
+    "command_source": "xbox_control",
+    "operator_events": [
+      "WAITING_FOR_ENABLE",
+      "POLICY_DIRECT",
+      "ENABLED_31",
+      "XBOX_READY",
+      "OPERATOR_DISABLE",
+      "DISABLED_31"
+    ],
+    "operator_disable_requested": true,
+    "motor_enable_attempts": 31,
+    "final_disabled_count": 31,
+    "hardware_qualified": false,
+    "powered_walking_ready": false
+  },
+  "can": {
+    "geometry_ankles": true,
+    "policy_state_count": 11428,
+    "policy_target_count": 11427,
+    "deadline_misses": 0,
+    "oldest_feedback_to_target_accept_max_ms": 10.282282,
+    "sling_window_opened": true,
+    "errors": [
+      "Xbox operator disable request"
+    ]
+  },
+  "ankle_motors": {
+    "left_ankle_motor_a": {
+      "max_command_torque_nm": 3.924298,
+      "max_feedback_torque_nm": 3.81685,
+      "torque_saturation_count": 0,
+      "feedback_torque_excursions": 0,
+      "final_disabled": true
+    },
+    "left_ankle_motor_b": {
+      "max_command_torque_nm": 5.433455,
+      "max_feedback_torque_nm": 5.194139,
+      "torque_saturation_count": 0,
+      "feedback_torque_excursions": 0,
+      "final_disabled": true
+    },
+    "right_ankle_motor_a": {
+      "max_command_torque_nm": 3.431013,
+      "max_feedback_torque_nm": 3.245421,
+      "torque_saturation_count": 0,
+      "feedback_torque_excursions": 0,
+      "final_disabled": true
+    },
+    "right_ankle_motor_b": {
+      "max_command_torque_nm": 5.750916,
+      "max_feedback_torque_nm": 5.340659,
+      "torque_saturation_count": 0,
+      "feedback_torque_excursions": 0,
+      "final_disabled": true
+    }
+  },
+  "tx_audit": {
+    "passed": true,
+    "groups": 11426,
+    "motor_dispatches": 354206,
+    "whole_group_driver_span_max_ms": 0.308674,
+    "per_bus_hardware_span_max_ms": 0.965,
+    "actor_target_to_driver_upper_max_ms": 0.972213,
+    "accept_to_driver_upper_max_ms": 0.477182,
+    "oldest_feedback_to_driver_upper_max_ms": 10.512008,
+    "physical_tx_delay_upper_max_ms": 2.830536,
+    "final_disabled_count": 31,
+    "limitations": [
+      "Driver TX is not motor execution acknowledgement.",
+      "Physical TX host-time bounds use send-call entry and hardware completion receipt; no cross-clock subtraction.",
+      "Raw hardware clock is not assumed synchronized between adapters or with the host.",
+      "Disabled validation measures zero-gain frame transport, not powered motion."
+    ]
+  }
+}

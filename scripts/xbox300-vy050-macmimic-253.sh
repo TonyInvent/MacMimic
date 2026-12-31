@@ -1,46 +1,60 @@
 #!/bin/bash
-# Start the 300-second Xbox profile using saved qualification for the selected IMU.
+# Default to file-only replay. Powered runs require a matching profile and IMU.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 runtime="$repo/runtime"
 hardware="$repo/sim2real/hardware"
 cd "$repo/sim2real/build/jetson253"
-bundle="$repo/policies/opensprite-velocity-100k"
-variant=()
-confirmation=XBOX300
+profile=
 operation=
 imu_backend=canfd
 imu_options=()
 while (($#)); do
   case "$1" in
-    --clearance-v1)
-      bundle="$repo/policies/opensprite-velocity-clearance-v1"
-      variant=(--clearance-v1)
-      confirmation=CLEARANCE1 ;;
-    --replay|--powered) [[ -z $operation ]] || exit 2; operation=$1 ;;
-    --qualify|--check-cache) [[ -z $operation ]] || exit 2; operation=$1 ;;
+    --clearance-v1|--baseline-100k)
+      [[ -z $profile ]] || { echo "Choose one Xbox profile." >&2; exit 2; }
+      profile=$1 ;;
+    --replay|--powered|--qualify|--check-cache) [[ -z $operation ]] || exit 2; operation=$1 ;;
     --imu-backend) [[ ${2:-} == canfd || ${2:-} == spi ]] || exit 2; imu_backend=$2; shift ;;
     --imu-can-interface) [[ -n ${2:-} ]] || exit 2; imu_options+=(--imu-can-interface "$2"); shift ;;
-    *) echo "Usage: $0 [--clearance-v1 [--replay|--powered]] [--qualify|--check-cache] [--imu-backend canfd|spi] [--imu-can-interface IFACE]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--clearance-v1|--baseline-100k] [--replay|--qualify|--check-cache|--powered] [--imu-backend canfd|spi] [--imu-can-interface IFACE]" >&2; exit 2 ;;
   esac
   shift
 done
+if [[ -z $profile ]]; then profile=--clearance-v1; fi
+if [[ -z $operation ]]; then operation=--replay; fi
 [[ $(hostname -s) == tony-jetson && $(id -un) == tony  ]]
 python=${SPRITE_PYTHON:-/home/tony/open_sprite_runtime/.venv/bin/python}
 export LD_LIBRARY_PATH="$PWD/build" PYTHONPATH="$runtime/src"
 sha256sum --check trial.sha256
-if [[ ${#variant[@]} -gt 0 ]]; then
-  echo "Xbox toe-clearance V1 / simulation-tested candidate"
+if [[ $profile == --clearance-v1 ]]; then
+  bundle="$repo/policies/opensprite-velocity-clearance-v1"
+  variant=(--clearance-v1)
+  confirmation=CLEARANCE1
+  cache="$PWD/qualification/clearance-v1-geometry-$imu_backend"
+  echo "Xbox toe-clearance V1 / nonlinear CAD ankle linkage"
   (cd "$bundle" && sha256sum --check SHA256SUMS)
   "$python" "$runtime/tools/verify_xbox_clearance.py" "$bundle" \
-    --binary "$PWD/build/sprite_supermimic_replay" --report "$PWD/clearance-v1-replay.json"
-  if [[ -z $operation || $operation == --replay ]]; then exit 0; fi
-  if [[ $operation == --powered ]]; then operation=; fi
-elif [[ $operation == --replay || $operation == --powered ]]; then
-  echo "Use --clearance-v1 with --replay or --powered." >&2
-  exit 2
+    --binary "$PWD/build/sprite_supermimic_replay" --ankle-binary "$PWD/build/test_ankle_linkage" \
+    --report "$PWD/clearance-v1-replay.json"
+else
+  bundle="$repo/policies/opensprite-velocity-100k"
+  variant=()
+  confirmation=XBOX300
+  cache="$PWD/qualification/$imu_backend"
+  echo "Xbox baseline 100k / linear ankle calibration"
+  if [[ $operation == --replay ]]; then
+    "$python" -m open_sprite_runtime.supermimic_run002 verify --bundle "$bundle"
+    replay=$(mktemp -d "$PWD/baseline-XXXXXX")
+    trap 'rm -f "$replay/output.bin" "$replay/output.bin.timing.csv" "$replay/output.bin.timing.json"; rmdir "$replay"' EXIT
+    build/sprite_supermimic_replay "$bundle/policy.onnx" "$repo/sim2real/evidence/xbox803-input.bin" \
+      "$replay/output.bin" --threads 2 --warmup 100 --macmimic-100k
+    cmp "$replay/output.bin" replay.bin
+    echo "PASS: 803 baseline frames, no hardware IO"
+  fi
 fi
-if [[ -z $operation && ( ! -t 0 || ! -t 1 ) ]]; then
+if [[ $operation == --replay ]]; then exit 0; fi
+if [[ $operation == --powered && ( ! -t 0 || ! -t 1 ) ]]; then
   echo "Start the powered trial at the operator terminal." >&2
   exit 2
 fi
@@ -55,8 +69,6 @@ unset SPRITE_INFERENCE_DIAGNOSTICS
 # CAN selects FIFO 50 on CPU 2. Only the two compute threads select RR 1.
 if [[ $(ulimit -r) != 50 ]]; then sudo prlimit --pid "$$" --rtprio=50:50; fi
 build/sprite_can_shadow --check-commissioning-scheduler 2
-cache="$PWD/qualification/$imu_backend"
-if [[ ${#variant[@]} -gt 0 ]]; then cache="$PWD/qualification/clearance-v1-$imu_backend"; fi
 mkdir -p "$cache"
 exec 9>qualification/operator.lock
 flock -n 9 || { echo "Another Xbox 300 session is active." >&2; exit 1; }
@@ -87,7 +99,7 @@ ensure_phase() {
   shift 2
   local cached="$cache/$phase" candidate
   # The powered process verifies both reports together before opening devices.
-  if [[ -z $operation && -f $cached/commissioning.json ]]; then
+  if [[ $operation == --powered && -f $cached/commissioning.json ]]; then
     return 0
   fi
   # Older launches kept a single cache for both IMUs. Recover matching trials.
@@ -109,7 +121,7 @@ ensure_phase() {
 }
 ensure_phase disabled --passed-disabled
 ensure_phase fault --passed-deadline-fault --deadline-fault
-if [[ -n $operation ]]; then exit 0; fi
+if [[ $operation != --powered ]]; then exit 0; fi
 echo "Command limits: forward +0.70, reverse -0.50, lateral +/-0.50 m/s; yaw +/-0.70 rad/s. Full-speed forward braking takes up to 4 seconds."
 echo "Full-gain standing for 20 seconds after IMU calibration, then a 300-second Xbox input window."
 echo "Keep fall protection, clear the travel area, and keep the motor power cutoff within reach."

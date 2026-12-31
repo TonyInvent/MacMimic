@@ -35,6 +35,7 @@
 #include "sling_window.hpp"
 #include "operator_disable.hpp"
 #include "action_tx_trace.hpp"
+#include "ankle_linkage.hpp"
 #include <linux/sockios.h>
 
 namespace {
@@ -169,6 +170,7 @@ struct Motor {
 };
 
 struct NativeKinematics {
+  bool geometry_ankles = false;
   std::array<std::string, kJointCount> joint_names{};
   std::array<double, kJointCount> motor_offset{};
   std::array<double, kJointCount> joint_effort_limit{};
@@ -206,6 +208,7 @@ struct Options {
   bool tracked_startup = false;
   bool direct_policy_start = false;
   bool coherent_action_send = false;
+  bool geometry_ankles = false;
   bool xbox_body_admission = false;
   bool choreography = false;
   bool disco_point = false;
@@ -581,6 +584,7 @@ Options parse_options(int argc, char** argv) {
     else if (argument == "--tracked-startup") result.tracked_startup = true;
     else if (argument == "--direct-policy-start") result.direct_policy_start = true;
     else if (argument == "--coherent-action-send") result.coherent_action_send = true;
+    else if (argument == "--geometry-ankles") result.geometry_ankles = true;
     else if (argument == "--xbox-body-admission") result.xbox_body_admission = true;
     else if (argument == "--standing-groove" || argument == "--disco-point") {
       if (result.choreography) throw std::runtime_error("Only one choreography may be selected");
@@ -625,6 +629,8 @@ Options parse_options(int argc, char** argv) {
   }
   const bool sling = result.sling_ready_fd >= 0 || result.operator_status_fd >= 0;
   const bool walking = result.walk_speed > 0.0;
+  if (result.geometry_ankles && !result.xbox_body_admission)
+    throw std::runtime_error("Geometry ankles require protected Xbox commissioning");
   if (result.xbox_body_admission && (!sling || walking || !result.direct_policy_start ||
       !result.coherent_action_send || !result.supermimic_commissioning)) {
     throw std::runtime_error("Xbox body admission requires direct coherent sling commissioning without scripted walking");
@@ -1055,6 +1061,22 @@ void limit_pd_ankle_pair(Motor& a, Motor& b) {
   }
 }
 
+ankle::Blocks measured_joints(const std::vector<Motor>& motors, const NativeKinematics& kinematics,
+                              std::array<double, kJointCount>& position,
+                              std::array<double, kJointCount>& velocity) {
+  for (std::size_t j = 0; j < kJointCount; ++j) {
+    position[j] = velocity[j] = 0.;
+    for (std::size_t m = 0; m < kJointCount; ++m) {
+      position[j] += kinematics.motor_to_joint[j][m] *
+                     (motors[m].last_position - kinematics.motor_offset[m]);
+      velocity[j] += kinematics.motor_to_joint[j][m] * motors[m].last_velocity;
+    }
+  }
+  if (!kinematics.geometry_ankles) return {};
+  return ankle::feedback([&](int m){return motors[m].last_position;},
+                         [&](int m){return motors[m].last_velocity;}, position.data(), velocity.data());
+}
+
 void preview_final_motor_commands(std::vector<Motor>& motors, IpcSocket& ipc,
                                   const NativeKinematics& kinematics,
                                   bool saturate_to_commissioning_cap = false,
@@ -1062,14 +1084,7 @@ void preview_final_motor_commands(std::vector<Motor>& motors, IpcSocket& ipc,
   if (!ipc.has_target) return;
   std::array<double, kJointCount> joint_position{};
   std::array<double, kJointCount> joint_velocity{};
-  for (std::size_t joint = 0; joint < kJointCount; ++joint) {
-    for (std::size_t motor = 0; motor < kJointCount; ++motor) {
-      joint_position[joint] += kinematics.motor_to_joint[joint][motor] *
-          (motors[motor].last_position - kinematics.motor_offset[motor]);
-      joint_velocity[joint] +=
-          kinematics.motor_to_joint[joint][motor] * motors[motor].last_velocity;
-    }
-  }
+  const auto blocks = measured_joints(motors, kinematics, joint_position, joint_velocity);
   std::array<double, kJointCount> desired_motor_position{};
   std::array<double, kJointCount> desired_motor_velocity{};
   std::array<double, kJointCount> joint_torque{};
@@ -1095,8 +1110,8 @@ void preview_final_motor_commands(std::vector<Motor>& motors, IpcSocket& ipc,
   std::array<Motor*, 4> ankle_motors{};
   for (std::size_t motor_index = 0; motor_index < kJointCount; ++motor_index) {
     auto& motor = motors[motor_index];
-    const bool ankle = motor.name.find("ankle_motor") != std::string::npos;
-    if (ankle) {
+    const bool is_ankle = motor.name.find("ankle_motor") != std::string::npos;
+    if (is_ankle) {
       if (pd_position_saturation) {
         if (motor.name == "left_ankle_motor_a") ankle_motors[0] = &motor;
         if (motor.name == "left_ankle_motor_b") ankle_motors[1] = &motor;
@@ -1107,11 +1122,15 @@ void preview_final_motor_commands(std::vector<Motor>& motors, IpcSocket& ipc,
       motor.preview_velocity = 0.0;
       motor.preview_kp = 0.0;
       motor.preview_kd = 0.0;
-      motor.preview_feedforward_torque = 0.0;
-      for (std::size_t joint = 0; joint < kJointCount; ++joint) {
-        if (kinematics.joint_names[joint].find("ankle_") != std::string::npos) {
-          motor.preview_feedforward_torque +=
-              kinematics.motor_to_joint[joint][motor_index] * joint_torque[joint];
+      if (kinematics.geometry_ankles) {
+        motor.preview_feedforward_torque = ankle::effort(blocks, joint_torque, motor_index);
+      } else {
+        motor.preview_feedforward_torque = 0.0;
+        for (std::size_t joint = 0; joint < kJointCount; ++joint) {
+          if (kinematics.joint_names[joint].find("ankle_") != std::string::npos) {
+            motor.preview_feedforward_torque +=
+                kinematics.motor_to_joint[joint][motor_index] * joint_torque[joint];
+          }
         }
       }
       motor.preview_initialized = true;
@@ -2039,12 +2058,9 @@ int run_native_protected_policy(
       publish(slot, preparation_start, true);
       if (!ipc.has_target || !all_seen()) continue;
 
-      std::array<double, kJointCount> measured_joint{};
+      std::array<double, kJointCount> measured_joint{}, measured_speed{};
+      measured_joints(motors, kinematics, measured_joint, measured_speed);
       for (std::size_t joint = 0; joint < kJointCount; ++joint) {
-        for (std::size_t motor = 0; motor < kJointCount; ++motor) {
-          measured_joint[joint] += kinematics.motor_to_joint[joint][motor] *
-              (motors[motor].last_position - kinematics.motor_offset[motor]);
-        }
         const double position_delta =
             ipc.latest_target.position_rad[joint] - measured_joint[joint];
         auto startup_error = [&](const std::string& field, double value) {
@@ -2388,6 +2404,7 @@ int run_native_protected_policy(
       << "  \"tracked_startup\": " << (options.tracked_startup ? "true" : "false") << ",\n"
       << "  \"direct_policy_start\": " << (options.direct_policy_start ? "true" : "false") << ",\n"
       << "  \"coherent_action_send\": " << (options.coherent_action_send ? "true" : "false") << ",\n"
+      << "  \"geometry_ankles\": " << (options.geometry_ankles ? "true" : "false") << ",\n"
       << "  \"coherent_action_groups\": " << coherent_groups << ",\n"
       << "  \"sling_window_opened\": " << (sling_window_opened ? "true" : "false") << ",\n"
       << "  \"sling_notice_to_blend_ms\": " << sling_notice_to_blend_ns / 1.0e6 << ",\n"
@@ -2659,9 +2676,13 @@ int main(int argc, char** argv) {
     const auto joint_safety = options.joint_safety_config.empty()
         ? std::vector<JointSafety>{}
         : load_joint_safety(options.joint_safety_config);
-    const auto kinematics = options.kinematics_config.empty()
+    auto kinematics = options.kinematics_config.empty()
         ? NativeKinematics{}
         : load_kinematics(options.kinematics_config, motors);
+    kinematics.geometry_ankles = options.geometry_ankles;
+    auto motor_hash = ordered_name_hash(motors);
+    if (options.geometry_ankles)
+      motor_hash = ankle::state_hash(motor_hash, options.policy_joint_hash);
     if (!joint_safety.empty() &&
         ordered_joint_name_hash(joint_safety) != options.policy_joint_hash) {
       throw std::runtime_error("native joint safety order/hash mismatch");
@@ -2690,7 +2711,6 @@ int main(int argc, char** argv) {
         throw std::runtime_error("duplicate feedback endpoint");
       }
     }
-    const std::uint64_t motor_hash = ordered_name_hash(motors);
     if (!options.ipc_socket.empty()) {
       ipc = open_ipc_server(options.ipc_socket);
     }

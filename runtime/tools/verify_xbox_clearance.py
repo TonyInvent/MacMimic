@@ -3,6 +3,8 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 
 import numpy as np
@@ -36,8 +38,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     parser.add_argument("--binary", type=Path, help="Also verify the native replay executable")
+    parser.add_argument("--ankle-binary", type=Path, help="Check geometry feedback and protected ankle payloads")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
+    if args.ankle_binary and not args.binary:
+        parser.error("--ankle-binary requires --binary")
     binding = verify_bundle(args.package)
     contract = PolicyContract.load(args.package / "contract.json")
     fixture = args.package / "clearance_replay.npz"
@@ -54,8 +59,23 @@ def main():
             native = verify_case(contract, inputs, args.binary, folder, handoff=True, threads=2, warmup=100)
             if not native["passed"]:
                 raise ValueError(f"Native/Python mismatch: {native['native_vs_python_max_abs_error']}")
-            actual = np.fromfile(folder / "native.bin", dtype=NATIVE_RECORD)["raw"]
+            records = np.fromfile(folder / "native.bin", dtype=NATIVE_RECORD)
+            actual = records["raw"]
             report["native"] = native
+            if args.ankle_binary:
+                tools = Path(__file__).resolve().parent
+                hardware = tools.parents[1] / "sim2real/hardware"
+                kin = Path(tmp) / "kinematics.tsv"
+                subprocess.run([sys.executable, tools / "export_native_kinematics_config.py",
+                                "--hardware", hardware / "hardware.json", "--contract", contract.path,
+                                "--output", kin], check=True)
+                gains = [np.broadcast_to(contract.data[name], (len(records), 31))
+                         for name in ("stiffness", "damping")]
+                rows = np.column_stack((inputs[:, :62], records["target"], *gains)).astype("<f8")
+                result = subprocess.run([args.ankle_binary, hardware / "reviewed-profile", kin],
+                                        input=rows.tobytes(), stdout=subprocess.PIPE, check=True)
+                report["ankles"] = json.loads(result.stdout)
+                print("Ankle geometry preview", report["ankles"])
     else:
         actual = python_replay(contract, inputs)
     np.testing.assert_allclose(actual, reference, rtol=2e-4, atol=2e-4, equal_nan=False)
