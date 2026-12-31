@@ -5,20 +5,41 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 runtime="$repo/runtime"
 hardware="$repo/sim2real/hardware"
 cd "$repo/sim2real/build/jetson253"
+bundle="$repo/policies/opensprite-velocity-100k"
+variant=()
+confirmation=XBOX300
 operation=
 imu_backend=canfd
 imu_options=()
 while (($#)); do
   case "$1" in
+    --clearance-v1)
+      bundle="$repo/policies/opensprite-velocity-clearance-v1"
+      variant=(--clearance-v1)
+      confirmation=CLEARANCE1 ;;
+    --replay|--powered) [[ -z $operation ]] || exit 2; operation=$1 ;;
     --qualify|--check-cache) [[ -z $operation ]] || exit 2; operation=$1 ;;
     --imu-backend) [[ ${2:-} == canfd || ${2:-} == spi ]] || exit 2; imu_backend=$2; shift ;;
     --imu-can-interface) [[ -n ${2:-} ]] || exit 2; imu_options+=(--imu-can-interface "$2"); shift ;;
-    *) echo "Usage: $0 [--qualify|--check-cache] [--imu-backend canfd|spi] [--imu-can-interface IFACE]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--clearance-v1 [--replay|--powered]] [--qualify|--check-cache] [--imu-backend canfd|spi] [--imu-can-interface IFACE]" >&2; exit 2 ;;
   esac
   shift
 done
 [[ $(hostname -s) == tony-jetson && $(id -un) == tony  ]]
 python=${SPRITE_PYTHON:-/home/tony/open_sprite_runtime/.venv/bin/python}
+export LD_LIBRARY_PATH="$PWD/build" PYTHONPATH="$runtime/src"
+sha256sum --check trial.sha256
+if [[ ${#variant[@]} -gt 0 ]]; then
+  echo "Xbox toe-clearance V1 / simulation-tested candidate"
+  (cd "$bundle" && sha256sum --check SHA256SUMS)
+  "$python" "$runtime/tools/verify_xbox_clearance.py" "$bundle" \
+    --binary "$PWD/build/sprite_supermimic_replay" --report "$PWD/clearance-v1-replay.json"
+  if [[ -z $operation || $operation == --replay ]]; then exit 0; fi
+  if [[ $operation == --powered ]]; then operation=; fi
+elif [[ $operation == --replay || $operation == --powered ]]; then
+  echo "Use --clearance-v1 with --replay or --powered." >&2
+  exit 2
+fi
 if [[ -z $operation && ( ! -t 0 || ! -t 1 ) ]]; then
   echo "Start the powered trial at the operator terminal." >&2
   exit 2
@@ -27,9 +48,7 @@ if [[ $operation != --check-cache && ! -r /dev/input/js0 ]]; then
   echo "Connect the Xbox controller before starting." >&2
   exit 2
 fi
-sha256sum --check trial.sha256
 [[ $(cat /sys/module/kcan/srcversion) == 404E8D65A6EFF60079EAEC1 ]] || { echo "KCAN echo-order driver required." >&2; exit 1; }
-export LD_LIBRARY_PATH="$PWD/build" PYTHONPATH="$runtime/src"
 export SPRITE_INFERENCE_THREADS=2 SPRITE_NO_ORT_SPINNING=1
 unset SPRITE_INFERENCE_DIAGNOSTICS
 # Give only this launcher and its descendants a temporary RT priority limit.
@@ -37,6 +56,7 @@ unset SPRITE_INFERENCE_DIAGNOSTICS
 if [[ $(ulimit -r) != 50 ]]; then sudo prlimit --pid "$$" --rtprio=50:50; fi
 build/sprite_can_shadow --check-commissioning-scheduler 2
 cache="$PWD/qualification/$imu_backend"
+if [[ ${#variant[@]} -gt 0 ]]; then cache="$PWD/qualification/clearance-v1-$imu_backend"; fi
 mkdir -p "$cache"
 exec 9>qualification/operator.lock
 flock -n 9 || { echo "Another Xbox 300 session is active." >&2; exit 1; }
@@ -51,7 +71,7 @@ run_phase() {
   local phase=$1
   shift
   "$python" -u "$runtime"/tools/run_supermimic_commissioning.py \
-    --runtime-root "$runtime" --bundle "$repo/policies/opensprite-velocity-100k" \
+    --runtime-root "$runtime" --bundle "$bundle" "${variant[@]}" \
     --hardware "$hardware/hardware.json" \
     --joint-limits "$hardware/joint-limits.json" \
     --build "$PWD/build" --icm "$PWD/icm/sprite_icm45686" \
@@ -95,7 +115,7 @@ echo "Full-gain standing for 20 seconds after IMU calibration, then a 300-second
 echo "Keep fall protection, clear the travel area, and keep the motor power cutoff within reach."
 echo "After XBOX_WINDOW_OPEN, center sticks, release LT, then hold LT to move. Releasing LT brakes."
 echo "Release LB and RB once, then hold both continuously for 3 seconds to end the run and disable all 31 drives."
-read -r -p "With the robot supported, stationary and drives disabled, type XBOX300 to start: " ready
-[[ $ready == XBOX300 ]] || exit 2
+read -r -p "With the robot supported, stationary and drives disabled, type $confirmation to start: " ready
+[[ $ready == "$confirmation" ]] || exit 2
 new_output
 run_phase powered --enable-suspended --passed-disabled "$cache/disabled" --passed-deadline-fault "$cache/fault"

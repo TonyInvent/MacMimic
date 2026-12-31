@@ -1,5 +1,11 @@
 # MacMimic for OpenSprite v5
 
+## Xbox toe clearance V1 · lab candidate
+
+[Watch the 28-second side-by-side MuJoCo comparison](policies/opensprite-velocity-clearance-v1/clearance_comparison.mp4) · [Jetson 253 test instructions](policies/opensprite-velocity-clearance-v1/README.md#jetson-253-lab-test) · [Download V1](https://github.com/TonyInvent/MacMimic/releases/download/opensprite-velocity-clearance-v1/opensprite-velocity-clearance-v1.zip)
+
+At a 0.40 m/s forward command, simulated loaded front-edge travel fell from 111.4 to 1.1 mm per meter and the 90th percentile of peak landing force fell from 223 to 189 N. The candidate uses the original 100k weights with a bounded knee and ankle correction. Physical clearance and landing sound still need testing on OpenSprite v5.
+
 ## OpenSprite Xbox velocity policy · 100,000 updates
 
 [![OpenSprite v5 following Xbox commands in MuJoCo with the final 100,000-update policy](docs/assets/opensprite-velocity-100k.webp)](policies/opensprite-velocity-100k/xbox_sequence.mp4)

@@ -25,9 +25,9 @@ def main():
     p.add_argument('--fault',choices=('none','state_stale','state_order','state_disconnect','imu_freeze'),default='none')
     a=p.parse_args();a.output_dir.mkdir(parents=True,exist_ok=False)
     c=PolicyContract.load(a.contract);model=checked_model(c)
-    from open_sprite_runtime.supermimic_run002 import MACMIMIC_CONTRACT_SHA
+    from open_sprite_runtime.supermimic_run002 import MACMIMIC_CONTRACTS
     from open_sprite_runtime.supermimic_replay import file_sha256
-    options = ["--macmimic-100k"] if file_sha256(c.path)==MACMIMIC_CONTRACT_SHA else []
+    options = ["--macmimic-100k"] if file_sha256(c.path) in MACMIMIC_CONTRACTS else []
     bank=SimulationDriveBank(json.loads(a.hardware.read_text()),c.data,allow_nameplate_assumptions=True)
     with np.load(a.rollout,allow_pickle=False) as data:
         inputs=inputs_from_rollout(data,c,3)[:a.seconds*50]

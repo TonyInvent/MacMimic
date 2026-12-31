@@ -54,6 +54,9 @@ class Controller:
             (d.qpos[7:] - self.q0, d.qvel[6:], self.prev, d.qvel[3:6], -d.xmat[self.root].reshape(3, 3)[2])
         ).astype("f")
 
+    def advance_physics(self):
+        mujoco.mj_step(self.model, self.data, nstep=10)
+
     def step(self, cmd):
         self.history[:-1] = self.history[1:]
         self.history[-1] = self.observation()
@@ -63,7 +66,7 @@ class Controller:
         if not np.isfinite(self.prev).all():
             raise FloatingPointError("Nonfinite action")
         self.data.ctrl[:] = self.q0 + 0.25 * self.prev
-        mujoco.mj_step(self.model, self.data, nstep=10)
+        self.advance_physics()
         mujoco.mj_forward(self.model, self.data)
         R = self.data.xmat[self.root].reshape(3, 3)
         yaw = np.arctan2(R[1, 0], R[0, 0])

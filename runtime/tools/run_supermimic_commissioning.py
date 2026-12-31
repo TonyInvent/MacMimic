@@ -24,7 +24,7 @@ from open_sprite_runtime.contracts import PolicyContract
 from open_sprite_runtime.native_ipc import ordered_name_hash
 from open_sprite_runtime.socketcan import audit_socketcan_active_fd_snapshot
 from open_sprite_runtime.supermimic_replay import checked_model, file_sha256, write_fixture
-from open_sprite_runtime.supermimic_run002 import MACMIMIC_CONTRACT_SHA, verify_bundle
+from open_sprite_runtime.supermimic_run002 import CLEARANCE_V1_CONTRACT_SHA, MACMIMIC_CONTRACTS, verify_bundle
 
 GAIN = .02
 CAN_CPU = 2
@@ -330,7 +330,7 @@ def prepare(args, out, contract):
     (out/"target.bin").write_bytes(struct.pack("<8sQ", b"SPMTGT01", joint_hash) + limits.tobytes())
     inputs = np.zeros((int(args.duration * 50) + 1, 71))
     inputs[:, 67] = -1
-    write_fixture(out/"input.bin", contract, inputs, 100 if file_sha256(contract.path)==MACMIMIC_CONTRACT_SHA else 75)
+    write_fixture(out/"input.bin", contract, inputs, 100 if file_sha256(contract.path) in MACMIMIC_CONTRACTS else 75)
     return joint_hash
 
 
@@ -353,7 +353,10 @@ def run(args, out, mode):
     can_schedule = dict(cpu=CAN_CPU, policy="SCHED_FIFO", priority=CAN_REALTIME_PRIORITY)
     verify_bundle(args.bundle)
     contract = PolicyContract.load(args.bundle/"contract.json")
-    macmimic = file_sha256(contract.path)==MACMIMIC_CONTRACT_SHA
+    contract_sha = file_sha256(contract.path)
+    macmimic = contract_sha in MACMIMIC_CONTRACTS
+    if (contract_sha == CLEARANCE_V1_CONTRACT_SHA) != args.clearance_v1:
+        raise ValueError("Clearance V1 requires its matching bundle and explicit Xbox mode")
     if macmimic and not (args.direct_policy_start and args.training_full_body):
         raise ValueError("MacMimic requires fresh history and all training gains")
     model = checked_model(contract)
@@ -393,6 +396,8 @@ def run(args, out, mode):
         out/"kinematics.tsv", out/"joints.tsv", out/"feedback.bin", out/"target.bin", out/"input.bin")}
     imu_seconds = "360" if args.gamepad_control_device else "85" if args.walk_speed or args.disco_point else "60" if args.sling_window else "35"
     imu_command, fingerprints["imu_source"] = imu_capture(args, imu_seconds, out/"imu.csv")
+    if args.clearance_v1:
+        fingerprints["contract.json"] = contract_sha
     if args.motion_package:
         from verify_standing_groove import binding, check
         fingerprints.update(binding(args.motion_package, motion))
@@ -885,6 +890,8 @@ def main():
                         help="Input-only command integration; powered mode is forbidden")
     parser.add_argument("--gamepad-control-device", type=Path,
                         help="Bounded Xbox trial after the unchanged standing checkpoint")
+    parser.add_argument("--clearance-v1", action="store_true",
+                        help="Select the pinned Xbox toe-clearance candidate")
     dance = parser.add_mutually_exclusive_group()
     dance.add_argument("--disco-point", type=Path, metavar="PACKAGE",
                        help="Run the 1640-frame Disco Point choreography with Xbox operator stop")
@@ -900,6 +907,8 @@ def main():
                           help="full-body zero-speed evidence stopped only by all-joint settling")
     parser.add_argument("--operator-status", type=Path)
     args = parser.parse_args()
+    if args.clearance_v1 and not (args.gamepad_control_device and args.coherent_action_send):
+        parser.error("Clearance V1 requires coherent Xbox control")
     args.motion_package = args.disco_point or args.standing_groove
     if args.motion_package and (args.gamepad_control_device or args.gamepad_preview_device or args.walk_speed or
                                  not (args.direct_policy_start and args.coherent_action_send and args.sling_window)):

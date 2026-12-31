@@ -14,12 +14,14 @@ PROFILE_SHA256 = '184ec989fd24b4bc6ea5034e6fdae796b5b9ce83ef2c884dfe4fc61d8d6987
 SCHEMA = 'sprite_supermimic_run002_offline_bundle_v1'
 
 MACMIMIC_CONTRACT_SHA = "2dd29d4a77a49063d6b7ac1b0f05b97161a5e92abef12ac7c340e3cac4eaa70b"
+CLEARANCE_V1_CONTRACT_SHA = "1452bd47402b79334a89e25da6ed360a62ad886a8c9e336f58c21cfe9c52eb37"
+MACMIMIC_CONTRACTS = frozenset((MACMIMIC_CONTRACT_SHA, CLEARANCE_V1_CONTRACT_SHA))
 
 
 def validate_binding(contract: PolicyContract, profile_path: Path) -> dict:
     checked_model(contract)
     data=contract.data
-    macmimic = file_sha256(contract.path) == MACMIMIC_CONTRACT_SHA
+    macmimic = file_sha256(contract.path) in MACMIMIC_CONTRACTS
     pm01 = (data.get('schema') == 'sprite_supermimic_joint_velocity_v2'
             and data.get('training_run') == 'seed45-7500-actor-quarter-20261114'
             and data.get('checkpoint_sha256') in (

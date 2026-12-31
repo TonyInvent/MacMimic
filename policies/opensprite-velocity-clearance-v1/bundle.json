@@ -1,0 +1,29 @@
+{
+  "schema": "sprite_supermimic_run002_offline_bundle_v1",
+  "binding": {
+    "profile_sha256": "184ec989fd24b4bc6ea5034e6fdae796b5b9ce83ef2c884dfe4fc61d8d6987dc",
+    "source_published_pd_hz": 200,
+    "effective_training_pd_hz": 500,
+    "policy_hz": 50,
+    "history_frames": 10,
+    "observation_size": 993,
+    "action_size": 31,
+    "hardware_qualified": false,
+    "hardware_tx": 0
+  },
+  "checkpoint_sha256": "a64757580793e896b3245a7b2fbfe9ad078148dd8777fb8b6e9283b7ddedaf16",
+  "asset_revision": "sprite0825_v5_4340_shoulders_waist20261105",
+  "permitted_modes": [
+    "recorded_replay",
+    "simulated_state_ipc_receive_only"
+  ],
+  "hardware_qualified": false,
+  "allow_hardware_tx": false,
+  "motor_enable_supported": false,
+  "jetson_latency_qualified": false,
+  "files_sha256": {
+    "policy.onnx": "6ac73696520499aaaa27c309086c6bf57f687e32a0adf3527e0fdcbc033dcec4",
+    "contract.json": "1452bd47402b79334a89e25da6ed360a62ad886a8c9e336f58c21cfe9c52eb37",
+    "training_control_profile.json": "184ec989fd24b4bc6ea5034e6fdae796b5b9ce83ef2c884dfe4fc61d8d6987dc"
+  }
+}

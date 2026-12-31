@@ -1,5 +1,7 @@
 # OpenSprite v5 on Jetson 253
 
+For the **Xbox toe-clearance V1** trial, use the [candidate-specific replay and qualification commands](../policies/opensprite-velocity-clearance-v1/README.md#jetson-253-lab-test). The Xbox launcher selects the original 100k policy by default.
+
 The 100k MacMimic actor runs at 50 Hz against live joint and ICM45686 feedback. The native CAN controller drives 31 joints across four KCAN FD interfaces. In the 300-second powered Xbox trial the controller completed 16,300 action groups over 326 seconds, including standing and braking. The maximum host time from oldest feedback to the final hardware TX completion report was 11.396 ms against a 20 ms limit. All 31 drives reported disabled at exit. The controller used the full training Kp/Kd. [Powered report](evidence/xbox300-commissioning.json) · [Motor TX audit](evidence/xbox300-action-tx-audit.json) · [Command range and completion timing](evidence/xbox300-summary.json)
 
 ## Controls and hardware evidence

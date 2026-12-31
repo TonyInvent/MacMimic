@@ -83,8 +83,8 @@ def verify_case(contract: PolicyContract, inputs: np.ndarray, binary: Path,
     write_fixture(fixture, contract, inputs, blend.total_steps)
     command = [str(binary.resolve()), str(model.resolve()), str(fixture.resolve()),
                str(native_path.resolve()), "--threads", str(threads), "--warmup", str(warmup)]
-    from .supermimic_run002 import MACMIMIC_CONTRACT_SHA
-    macmimic = file_sha256(contract.path) == MACMIMIC_CONTRACT_SHA
+    from .supermimic_run002 import MACMIMIC_CONTRACTS
+    macmimic = file_sha256(contract.path) in MACMIMIC_CONTRACTS
     if macmimic and handoff:
         command.append("--macmimic-100k")
     if benchmark:
