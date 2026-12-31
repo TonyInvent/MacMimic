@@ -18,7 +18,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def add_clearance(model, contract):
+def add_clearance(model, contract, *, version=1):
     graph = model.graph
     clip = graph.node.pop()
     if clip.op_type != "Clip" or list(clip.output) != ["actions"]:
@@ -86,13 +86,29 @@ def add_clearance(model, contract):
     ankle_gain = op("Sub", 1.36, op("Mul", .16, pace))
     ankle_change = op("Min", op("Mul", lift, ankle_gain), headroom)
     changes = op("Concat", knee_change, ankle_change, axis=1)
+    if version == 2:
+        # Term-major observation history, oldest first. Ignore yaw rate during turns.
+        def horizontal_norm(offset):
+            x, y = (gather("obs", list(range(i, i + 30, 3))) for i in (offset, offset + 1))
+            return op("Sqrt", op("Add", op("Mul", x, x), op("Mul", y, y)))
+
+        rate = smooth(horizontal_norm(930), 1.2, .5)
+        tilt = smooth(horizontal_norm(960), .15, .06)
+        # Fast suppression, then hold for 80 ms and fade back by 200 ms.
+        memory = [.074, .259, .5, .741, .926, 1., 1., 1., 1., 1.]
+        risk = op("Mul", op("Max", rate, tilt), memory)
+        gate = op("Sub", 1., op("ReduceMax", risk, axes=[1], keepdims=1))
+        # Gate after the ankle cap so partial suppression also scales capped targets.
+        changes = op("Mul", changes, gate)
     mapping = np.eye(31, dtype=np.float32)[pair("knee") + ankles]
     corrected = op("Add", "base_actions", op("MatMul", changes, mapping))
     graph.node.append(helper.make_node("Clip", [corrected, "lower", "upper"], ["actions"]))
     onnx.checker.check_model(model)
 
 
-def export(destination):
+def export(destination, *, version=1):
+    if version not in (1, 2):
+        raise ValueError("Unsupported clearance version")
     contract = json.loads((BASE / "contract.json").read_text())
     bundle = json.loads((BASE / "bundle.json").read_text())
     if contract["policy_onnx_sha256"] != BASE_SHA or digest(BASE / "policy.onnx") != BASE_SHA:
@@ -101,12 +117,12 @@ def export(destination):
         if digest(BASE / name) != sha:
             raise ValueError(f"Base package checksum mismatch for {name}")
     model = onnx.load(BASE / "policy.onnx")
-    add_clearance(model, contract)
+    add_clearance(model, contract, version=version)
     destination.mkdir(parents=True, exist_ok=False)
     onnx.save(model, destination / "policy.onnx")
     shutil.copyfile(BASE / "training_control_profile.json", destination / "training_control_profile.json")
     contract.pop("parity_max_abs_error")
-    contract.update(base_policy_sha256=BASE_SHA, policy_variant="forward_toe_clearance_v1",
+    contract.update(base_policy_sha256=BASE_SHA, policy_variant=f"forward_toe_clearance_v{version}",
                     policy_onnx_sha256=digest(destination / "policy.onnx"), hardware_qualified=False)
     (destination / "contract.json").write_text(json.dumps(contract, indent=2) + "\n")
     bundle["files_sha256"] = {name: digest(destination / name) for name in bundle["files_sha256"]}
@@ -118,4 +134,6 @@ def export(destination):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    export(parser.parse_args().destination)
+    parser.add_argument("--version", type=int, choices=(1, 2), default=1)
+    args = parser.parse_args()
+    export(args.destination, version=args.version)

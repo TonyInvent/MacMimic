@@ -5,5 +5,7 @@ sim2real/evidence/*.bin binary
 sim2real/patches/*.patch -text
 policies/opensprite-velocity-100k/*.json text eol=lf
 policies/opensprite-velocity-clearance-v1/** -text
+policies/opensprite-velocity-clearance-v2/** -text
+policies/opensprite-velocity-clearance-v2/*.onnx binary
 sim2real/*.sh text eol=lf
 scripts/*253.sh text eol=lf

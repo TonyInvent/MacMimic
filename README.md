@@ -1,5 +1,15 @@
 # MacMimic for OpenSprite v5
 
+## Xbox Toe Clearance V2 · MuJoCo preview
+
+[![OpenSprite walking at a 0.70 m/s forward command with Clearance V2 in MuJoCo](docs/assets/opensprite-clearance-v2.webp)](policies/opensprite-velocity-clearance-v2/OpenSprite-V2.mp4)
+
+[Watch the 46-second video](policies/opensprite-velocity-clearance-v2/OpenSprite-V2.mp4) · [V2 policy and test results](policies/opensprite-velocity-clearance-v2/README.md) · [Download the V2 simulation package](https://github.com/TonyInvent/MacMimic/releases/download/opensprite-velocity-clearance-v2/opensprite-velocity-clearance-v2.zip)
+
+V2 fades the knee and ankle corrections when the robot starts to lose balance. The video shows an Xbox command sequence, a slow-motion view of toe clearance at 0:34 and recovery from a 200 N lateral push at 0:40. On the simulated Xbox sequence, V2 recorded 10.44 mm of scuff per meter and a 206 N touchdown force at the 90th percentile.
+
+V2 fell in 210 of 672 identical-state recovery trials, down from 236 with V1. In the strongest end-to-end push test (240 N), V2 still fell more often than the original 100k policy. **V2 has only run in simulation. V1 remains the Jetson default.**
+
 ## Xbox Toe Clearance V1 · default walking profile on Jetson Orin Nano
 
 [Watch the 28-second side-by-side MuJoCo comparison](policies/opensprite-velocity-clearance-v1/clearance_comparison.mp4) · [Jetson Orin Nano test instructions](policies/opensprite-velocity-clearance-v1/README.md#jetson-orin-nano) · [Download the V1 model package](https://github.com/TonyInvent/MacMimic/releases/download/opensprite-velocity-clearance-v1/opensprite-velocity-clearance-v1.zip)
